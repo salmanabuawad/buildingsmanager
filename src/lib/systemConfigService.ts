@@ -19,6 +19,8 @@ export interface UIConfig {
   validation_mode?: ValidationMode;
   /** Active theme. Default: ocean */
   theme_id?: ThemeId;
+  /** Shared-area change (m²) below which distribution history treats an asset as unchanged. Default: 1 */
+  distribution_change_tolerance?: number;
 }
 
 export interface EmailConfig {

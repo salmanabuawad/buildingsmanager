@@ -44,6 +44,9 @@ export function SystemConfigurationManager() {
   const [showValidationSection, setShowValidationSection] = useState(true);
   const { loadUIConfig } = useUIConfig();
 
+  const [distributionTolerance, setDistributionTolerance] = useState('1');
+  const [distributionToleranceSaving, setDistributionToleranceSaving] = useState(false);
+
   const [fileStoragePath, setFileStoragePath] = useState('./storage');
   const [fileStorageFolder, setFileStorageFolder] = useState('assetflow-files');
   const [fileStorageLoading, setFileStorageLoading] = useState(true);
@@ -62,6 +65,7 @@ export function SystemConfigurationManager() {
         const uiConfig = await api.systemConfiguration.getUIConfig();
         if (!cancelled) {
           setValidationMode(uiConfig.validation_mode ?? 'before_save');
+          setDistributionTolerance(String(uiConfig.distribution_change_tolerance ?? 1));
         }
       } catch {
         if (!cancelled) {
@@ -534,6 +538,84 @@ export function SystemConfigurationManager() {
               </div>
             )}
           </>
+        )}
+      </div>
+
+      {/* פיזור (Distribution) */}
+      <div className="mb-2 mt-10">
+        <h2 className="text-sm font-semibold text-slate-500 uppercase tracking-wide">פיזור</h2>
+      </div>
+      <div className="bg-white rounded-xl shadow-lg border border-theme-highlight/50 p-6 mb-6">
+        <div className="flex items-center gap-3 mb-4">
+          <AlertCircle className="h-6 w-6 text-theme-tab-active" />
+          <h3 className="text-lg font-bold text-slate-800">מדד רגישות לשינוי שטח משותף</h3>
+        </div>
+        {validationConfigLoading ? (
+          <div className="flex items-center gap-2 text-slate-600 py-4">
+            <Loader2 className="h-5 w-5 animate-spin" />
+            טוען...
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-2">סף שינוי (מ&quot;ר)</label>
+              <input
+                type="number"
+                min={0}
+                step="0.01"
+                value={distributionTolerance}
+                onChange={(e) => setDistributionTolerance(e.target.value)}
+                disabled={!isAdmin}
+                className="w-full max-w-[12rem] px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
+              />
+              <p className="mt-1 text-xs text-slate-500">
+                בהיסטוריית פיזור, נכס ששטח המשותף שלו השתנה בפחות מערך זה לא יוצג כנכס שהשתנה. ברירת מחדל: 1 מ&quot;ר.
+              </p>
+            </div>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={async () => {
+                  const tolerance = Number(distributionTolerance);
+                  if (distributionTolerance.trim() === '' || !Number.isFinite(tolerance) || tolerance < 0) {
+                    setToast({ message: 'יש להזין מספר אי-שלילי', type: 'error' });
+                    return;
+                  }
+                  setDistributionToleranceSaving(true);
+                  setToast(null);
+                  try {
+                    const existing = await api.systemConfiguration.getByName('ui_config');
+                    let merged: Record<string, unknown> = {};
+                    if (existing?.value) {
+                      try {
+                        merged = JSON.parse(existing.value);
+                      } catch {
+                        /* ignore */
+                      }
+                    }
+                    merged.distribution_change_tolerance = tolerance;
+                    await api.systemConfiguration.upsert(
+                      'ui_config',
+                      JSON.stringify(merged),
+                      existing?.description || 'UI config (validation mode)'
+                    );
+                    await loadUIConfig();
+                    setToast({ message: 'מדד הרגישות נשמר בהצלחה', type: 'success' });
+                  } catch (err) {
+                    const msg = (err as { message?: string })?.message ?? (err instanceof Error ? err.message : 'שגיאה בשמירת מדד הרגישות');
+                    setToast({ message: msg, type: 'error' });
+                  } finally {
+                    setDistributionToleranceSaving(false);
+                  }
+                }}
+                disabled={distributionToleranceSaving}
+                className="flex items-center gap-2 px-4 py-2 bg-theme-tab-active text-white rounded-lg hover:bg-theme-tab-active-hover disabled:opacity-50"
+              >
+                {distributionToleranceSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                שמור
+              </button>
+            )}
+          </div>
         )}
       </div>
 

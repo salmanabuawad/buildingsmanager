@@ -5,6 +5,9 @@ import { formatDateToDDMMYYYY, formatDateTimeToDDMMYYYYHHMM } from '../lib/dateU
 import { formatNumberToTwoDecimals } from '../lib/numberUtils';
 import { useTranslation } from 'react-i18next';
 
+// Shared-area fields compared with the configured tolerance instead of exact equality
+const SHARED_AREA_FIELDS = ['business_distribution_area', 'shared_parking_area'];
+
 interface DistributionHistoryModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -30,6 +33,7 @@ export function DistributionHistoryModal({
   const [error, setError] = useState<string | null>(null);
   const [assetTypes, setAssetTypes] = useState<AssetType[]>([]);
   const [showUnchanged, setShowUnchanged] = useState(false);
+  const [sharedAreaTolerance, setSharedAreaTolerance] = useState(1);
 
   useEffect(() => {
     if (isOpen) {
@@ -48,11 +52,13 @@ export function DistributionHistoryModal({
                         isResident === false ? 'business_distribution' : 
                         'distribute_shared'; // Show all distributions (legacy) if not specified
       
-      const [assetTypesData, historyData] = await Promise.all([
+      const [assetTypesData, historyData, uiConfig] = await Promise.all([
         api.assetTypes.getAll(),
-        api.distributionAudit.getByBuilding(buildingNumber, actionType)
+        api.distributionAudit.getByBuilding(buildingNumber, actionType),
+        api.systemConfiguration.getUIConfig().catch(() => null)
       ]);
-      
+
+      setSharedAreaTolerance(uiConfig?.distribution_change_tolerance ?? 1);
       setHistory(historyData);
       setAssetTypes(assetTypesData);
     } catch (err) {
@@ -120,14 +126,21 @@ export function DistributionHistoryModal({
       'number_of_parking_units'
     ];
 
-    for (const field of fieldsToCompare) {
-      const beforeValue = (beforeAsset as any)[field];
-      const afterValue = (afterAsset as any)[field];
-      if (beforeValue == null && afterValue == null) continue;
-      if (beforeValue == null || afterValue == null) return true;
-      if (beforeValue !== afterValue) return true;
+    return fieldsToCompare.some(field => isFieldChanged(beforeAsset, afterAsset, field));
+  };
+
+  // Field differs between before and after; shared-area fields count as changed only when the
+  // difference reaches the configured tolerance (מדד רגישות לשינוי שטח משותף)
+  const isFieldChanged = (beforeAsset: Asset, afterAsset: Asset, field: string): boolean => {
+    const beforeValue = (beforeAsset as any)[field];
+    const afterValue = (afterAsset as any)[field];
+    if (SHARED_AREA_FIELDS.includes(field)) {
+      const diff = Math.abs((Number(afterValue) || 0) - (Number(beforeValue) || 0));
+      return diff > 0 && diff >= sharedAreaTolerance;
     }
-    return false;
+    if (beforeValue == null && afterValue == null) return false;
+    if (beforeValue == null || afterValue == null) return true;
+    return beforeValue !== afterValue;
   };
 
   // True when before_data.assets and after_data.assets are effectively the same (no changes to show)
@@ -152,7 +165,7 @@ export function DistributionHistoryModal({
   // Filter out records where before and after assets are identical (nothing to show)
   const displayHistory = useMemo(
     () => history.filter((record) => !isBeforeAfterAssetsSame(record)),
-    [history]
+    [history, sharedAreaTolerance]
   );
 
   // Auto-open single record after history loads when only one record has changes
@@ -170,16 +183,7 @@ export function DistributionHistoryModal({
     const beforeAsset = beforeAssets.find((a: Asset) => a.asset_id === assetId);
     const afterAsset = afterAssets.find((a: Asset) => a.asset_id === assetId);
     if (!beforeAsset || !afterAsset) return false;
-    
-    const beforeValue = (beforeAsset as any)[field];
-    const afterValue = (afterAsset as any)[field];
-    
-    // Handle null/undefined
-    if (beforeValue == null && afterValue == null) return false;
-    if (beforeValue == null || afterValue == null) return true;
-    
-    // Compare values (handle numbers and strings)
-    return beforeValue !== afterValue;
+    return isFieldChanged(beforeAsset, afterAsset, field);
   };
 
   // Create row data with before and after rows for each asset
@@ -234,7 +238,7 @@ export function DistributionHistoryModal({
     });
     
     return rows;
-  }, [selectedRecord, showUnchanged]);
+  }, [selectedRecord, showUnchanged, sharedAreaTolerance]);
 
   if (!isOpen) return null;
 

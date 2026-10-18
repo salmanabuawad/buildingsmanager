@@ -4448,7 +4448,7 @@ export const api = {
       
       if (error) throw error;
     },
-    getUIConfig: async (): Promise<{ validation_rules_enabled: boolean; validation_mode?: 'off' | 'before_save' | 'online'; theme_id?: 'ocean' | 'mist' }> => {
+    getUIConfig: async (): Promise<{ validation_rules_enabled: boolean; validation_mode?: 'off' | 'before_save' | 'online'; theme_id?: 'ocean' | 'mist'; distribution_change_tolerance?: number }> => {
       const config = await api.systemConfiguration.getByName('ui_config');
       if (config && config.value) {
         try {
@@ -4459,16 +4459,18 @@ export const api = {
           const enabled = configData.validation_rules_enabled ?? (mode !== 'off');
           const tid = configData.theme_id;
           const themeId = (tid === 'mist' || tid === 'minimal') ? 'mist' : 'ocean';
+          const tol = Number(configData.distribution_change_tolerance);
           return {
             validation_rules_enabled: enabled,
             validation_mode: mode,
             theme_id: themeId,
+            distribution_change_tolerance: configData.distribution_change_tolerance != null && Number.isFinite(tol) && tol >= 0 ? tol : 1,
           };
         } catch {
-          return { validation_rules_enabled: false, validation_mode: 'before_save', theme_id: 'ocean' };
+          return { validation_rules_enabled: false, validation_mode: 'before_save', theme_id: 'ocean', distribution_change_tolerance: 1 };
         }
       }
-      return { validation_rules_enabled: false, validation_mode: 'before_save', theme_id: 'ocean' };
+      return { validation_rules_enabled: false, validation_mode: 'before_save', theme_id: 'ocean', distribution_change_tolerance: 1 };
     },
     getEmailConfig: async (): Promise<any> => {
       const config = await api.systemConfiguration.getByName('email_config');

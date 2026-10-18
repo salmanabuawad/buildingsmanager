@@ -1503,7 +1503,7 @@ function App() {
 
   return (
     <FontSizeProvider value={fontSize}>
-    <div className="min-h-screen bg-app-bg flex flex-col" dir="rtl">
+    <div className="h-screen bg-app-bg flex flex-col" dir="rtl">
       {/* theme_1: Dark blue header, icon strip */}
       <header className="shrink-0 h-12 bg-app-header flex items-center justify-between px-4 text-white shadow-md" onClick={closeSidebarAndMenus}>
         <div className="flex items-center gap-4">
@@ -1891,7 +1891,7 @@ function App() {
       </div>
 
       <div
-        className={`flex-1 flex flex-col min-w-0 pt-[52px] md:pt-0`}
+        className={`flex-1 flex flex-col min-w-0 min-h-0 pt-[52px] md:pt-0`}
         onClick={closeSidebarAndMenus}
       >
         {/* Tabs bar */}

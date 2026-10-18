@@ -5158,8 +5158,7 @@ function AssetsListInner(props: AssetsListProps, ref: React.ForwardedRef<AssetsL
 
   // Switch to assets tab if transfer-history or distribution-history is active in residence tabs or multi-tax tabs
   useEffect(() => {
-    if ((activeTab === 'transfer-history' && isResidentTaxRegion) || 
-        ((activeTab === 'distribution-history' || activeTab === 'transfer-history') && isMultiTaxRegion)) {
+    if ((activeTab === 'distribution-history' || activeTab === 'transfer-history') && (isResidentTaxRegion || isMultiTaxRegion)) {
       setActiveTab('assets');
     }
   }, [isResidentTaxRegion, activeTab, isMultiTaxRegion]);
@@ -5169,8 +5168,8 @@ function AssetsListInner(props: AssetsListProps, ref: React.ForwardedRef<AssetsL
     const fetchHistoryCounts = async () => {
       if (!buildingNumber) return;
       
-      // Only fetch history counts for single tax region tabs
-      if (isMultiTaxRegion) {
+      // Only fetch history counts for single business tax region tabs (residence has no history tabs)
+      if (isMultiTaxRegion || isResidentTaxRegion) {
         setDistributionHistoryCount(0);
         setTransferHistoryCount(0);
         return;
@@ -5178,8 +5177,12 @@ function AssetsListInner(props: AssetsListProps, ref: React.ForwardedRef<AssetsL
       
       try {
         // Fetch distribution history count (filter out no-op records same as DistributionHistoryModal)
-        const actionType = isResidentTaxRegion ? 'residence_distribution' : 'business_distribution';
-        const distributionHistory = await api.distributionAudit.getByBuilding(buildingNumber, actionType);
+        const [distributionHistory, uiConfig] = await Promise.all([
+          api.distributionAudit.getByBuilding(buildingNumber, 'business_distribution'),
+          api.systemConfiguration.getUIConfig().catch(() => null),
+        ]);
+        const sharedAreaTolerance = uiConfig?.distribution_change_tolerance ?? 1;
+        const sharedAreaFields = ['business_distribution_area', 'shared_parking_area'];
         const meaningfulDistribution = distributionHistory.filter(record => {
           if (!record.before_data) return true;
           const beforeAssets: any[] = record.before_data?.assets ?? [];
@@ -5193,18 +5196,21 @@ function AssetsListInner(props: AssetsListProps, ref: React.ForwardedRef<AssetsL
           return allIds.some(id => {
             const b = beforeMap.get(id), a = afterMap.get(id);
             if (!b || !a) return true;
-            return compareFields.some(f => (b as any)[f] !== (a as any)[f]);
+            return compareFields.some(f => {
+              const bv = (b as any)[f], av = (a as any)[f];
+              if (sharedAreaFields.includes(f)) {
+                // Shared-area changes below the configured tolerance don't count
+                const diff = Math.abs((Number(av) || 0) - (Number(bv) || 0));
+                return diff > 0 && diff >= sharedAreaTolerance;
+              }
+              return bv !== av;
+            });
           });
         });
         setDistributionHistoryCount(meaningfulDistribution.length);
 
-        // Fetch transfer history count (only for business)
-        if (!isResidentTaxRegion) {
-          const transferHistory = await api.distributionAudit.getByBuilding(buildingNumber, 'transfer');
-          setTransferHistoryCount(transferHistory.length);
-        } else {
-          setTransferHistoryCount(0);
-        }
+        const transferHistory = await api.distributionAudit.getByBuilding(buildingNumber, 'transfer');
+        setTransferHistoryCount(transferHistory.length);
       } catch (error) {
         console.error('Error fetching history counts:', error);
         setDistributionHistoryCount(0);
@@ -6704,8 +6710,8 @@ function AssetsListInner(props: AssetsListProps, ref: React.ForwardedRef<AssetsL
                   <BuildingIcon className="h-4 w-4" />
                   נכסים
                 </button>
-                {/* Only show distribution and transfer history tabs for single tax region tabs (not multi-tax) */}
-                {!isMultiTaxRegion && (
+                {/* Distribution and transfer history tabs: business single tax region tabs only (not residence, not multi-tax) */}
+                {!isMultiTaxRegion && !isResidentTaxRegion && (
                   <>
                     <button
                       type="button"
@@ -6724,7 +6730,6 @@ function AssetsListInner(props: AssetsListProps, ref: React.ForwardedRef<AssetsL
                         </span>
                       )}
                     </button>
-                    {!isResidentTaxRegion && (
                       <button
                         type="button"
                         onClick={() => setActiveTab('transfer-history')}
@@ -6742,7 +6747,6 @@ function AssetsListInner(props: AssetsListProps, ref: React.ForwardedRef<AssetsL
                           </span>
                         )}
                       </button>
-                    )}
                   </>
                 )}
               </div>

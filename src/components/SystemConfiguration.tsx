@@ -45,7 +45,8 @@ export function SystemConfigurationManager() {
   const { loadUIConfig } = useUIConfig();
 
   const [distributionTolerance, setDistributionTolerance] = useState('1');
-  const [distributionToleranceSaving, setDistributionToleranceSaving] = useState(false);
+  const [controlAreaTolerance, setControlAreaTolerance] = useState('1');
+  const [toleranceSaving, setToleranceSaving] = useState(false);
 
   const [fileStoragePath, setFileStoragePath] = useState('./storage');
   const [fileStorageFolder, setFileStorageFolder] = useState('assetflow-files');
@@ -66,6 +67,7 @@ export function SystemConfigurationManager() {
         if (!cancelled) {
           setValidationMode(uiConfig.validation_mode ?? 'before_save');
           setDistributionTolerance(String(uiConfig.distribution_change_tolerance ?? 1));
+          setControlAreaTolerance(String(uiConfig.control_area_tolerance ?? 1));
         }
       } catch {
         if (!cancelled) {
@@ -541,14 +543,14 @@ export function SystemConfigurationManager() {
         )}
       </div>
 
-      {/* פיזור (Distribution) */}
+      {/* מדדי רגישות (Tolerances) */}
       <div className="mb-2 mt-10">
-        <h2 className="text-sm font-semibold text-slate-500 uppercase tracking-wide">פיזור</h2>
+        <h2 className="text-sm font-semibold text-slate-500 uppercase tracking-wide">מדדי רגישות</h2>
       </div>
       <div className="bg-white rounded-xl shadow-lg border border-theme-highlight/50 p-6 mb-6">
         <div className="flex items-center gap-3 mb-4">
           <AlertCircle className="h-6 w-6 text-theme-tab-active" />
-          <h3 className="text-lg font-bold text-slate-800">מדד רגישות לשינוי שטח משותף</h3>
+          <h3 className="text-lg font-bold text-slate-800">מדדי רגישות לשטחים</h3>
         </div>
         {validationConfigLoading ? (
           <div className="flex items-center gap-2 text-slate-600 py-4">
@@ -558,7 +560,7 @@ export function SystemConfigurationManager() {
         ) : (
           <div className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">סף שינוי (מ&quot;ר)</label>
+              <label className="block text-sm font-medium text-slate-700 mb-2">מדד רגישות לשינוי שטח משותף (מ&quot;ר)</label>
               <input
                 type="number"
                 min={0}
@@ -572,16 +574,31 @@ export function SystemConfigurationManager() {
                 בהיסטוריית פיזור, נכס ששטח המשותף שלו השתנה בפחות מערך זה לא יוצג כנכס שהשתנה. ברירת מחדל: 1 מ&quot;ר.
               </p>
             </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-2">מדד רגישות לשטח לבקרה (מ&quot;ר)</label>
+              <input
+                type="number"
+                min={0}
+                step="0.01"
+                value={controlAreaTolerance}
+                onChange={(e) => setControlAreaTolerance(e.target.value)}
+                disabled={!isAdmin}
+                className="w-full max-w-[12rem] px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
+              />
+              <p className="mt-1 text-xs text-slate-500">
+                הפרש בין שטח לבקרה לשטח הכולל של המבנה הקטן מערך זה לא ייחשב כשגיאה. ברירת מחדל: 1 מ&quot;ר.
+              </p>
+            </div>
             {isAdmin && (
               <button
                 type="button"
                 onClick={async () => {
-                  const tolerance = Number(distributionTolerance);
-                  if (distributionTolerance.trim() === '' || !Number.isFinite(tolerance) || tolerance < 0) {
+                  const isValidTolerance = (v: string) => v.trim() !== '' && Number.isFinite(Number(v)) && Number(v) >= 0;
+                  if (!isValidTolerance(distributionTolerance) || !isValidTolerance(controlAreaTolerance)) {
                     setToast({ message: 'יש להזין מספר אי-שלילי', type: 'error' });
                     return;
                   }
-                  setDistributionToleranceSaving(true);
+                  setToleranceSaving(true);
                   setToast(null);
                   try {
                     const existing = await api.systemConfiguration.getByName('ui_config');
@@ -593,25 +610,26 @@ export function SystemConfigurationManager() {
                         /* ignore */
                       }
                     }
-                    merged.distribution_change_tolerance = tolerance;
+                    merged.distribution_change_tolerance = Number(distributionTolerance);
+                    merged.control_area_tolerance = Number(controlAreaTolerance);
                     await api.systemConfiguration.upsert(
                       'ui_config',
                       JSON.stringify(merged),
                       existing?.description || 'UI config (validation mode)'
                     );
                     await loadUIConfig();
-                    setToast({ message: 'מדד הרגישות נשמר בהצלחה', type: 'success' });
+                    setToast({ message: 'מדדי הרגישות נשמרו בהצלחה', type: 'success' });
                   } catch (err) {
-                    const msg = (err as { message?: string })?.message ?? (err instanceof Error ? err.message : 'שגיאה בשמירת מדד הרגישות');
+                    const msg = (err as { message?: string })?.message ?? (err instanceof Error ? err.message : 'שגיאה בשמירת מדדי הרגישות');
                     setToast({ message: msg, type: 'error' });
                   } finally {
-                    setDistributionToleranceSaving(false);
+                    setToleranceSaving(false);
                   }
                 }}
-                disabled={distributionToleranceSaving}
+                disabled={toleranceSaving}
                 className="flex items-center gap-2 px-4 py-2 bg-theme-tab-active text-white rounded-lg hover:bg-theme-tab-active-hover disabled:opacity-50"
               >
-                {distributionToleranceSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                {toleranceSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                 שמור
               </button>
             )}

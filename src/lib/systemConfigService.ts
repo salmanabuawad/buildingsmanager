@@ -21,6 +21,8 @@ export interface UIConfig {
   theme_id?: ThemeId;
   /** Shared-area change (m²) below which distribution history treats an asset as unchanged. Default: 1 */
   distribution_change_tolerance?: number;
+  /** Allowed difference (m²) between area for control and total building area. Default: 1 */
+  control_area_tolerance?: number;
 }
 
 export interface EmailConfig {

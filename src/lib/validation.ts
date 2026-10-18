@@ -2712,8 +2712,12 @@ export const buildingValidators = {
       const controlArea = Number(building.area_for_control);
       const totalArea = Number(building.total_building_area);
 
-      // Only validate if area_for_control is not 0 or null
-      if (!isNaN(controlArea) && controlArea !== 0 && !isNaN(totalArea) && controlArea !== totalArea) {
+      // Only validate if area_for_control is not 0 or null; differences below the
+      // configured control-area tolerance (default 1 m²) are accepted
+      const uiConfig = await api.systemConfiguration.getUIConfig().catch(() => null);
+      const tolerance = uiConfig?.control_area_tolerance ?? 1;
+      if (!isNaN(controlArea) && controlArea !== 0 && !isNaN(totalArea) && controlArea !== totalArea
+          && Math.abs(controlArea - totalArea) >= tolerance) {
         errors.area_for_control = 'שטח לבקרה חייב להיות שווה לשטח הכולל';
       }
     }

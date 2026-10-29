@@ -108,6 +108,7 @@ import { PreferencesProvider } from './contexts/PreferencesContext';
 import { UserRoleProvider } from './contexts/UserRoleContext';
 import { HelpProvider } from './contexts/HelpContext';
 import { FieldConfigProvider } from './contexts/FieldConfigContext';
+import { startVersionCheck } from './lib/versionCheck';
 
 // Helper function to check if an error is from external scripts
 const isExternalScriptError = (event: ErrorEvent | Event): boolean => {
@@ -245,6 +246,9 @@ async function bootstrap() {
 }
 
 bootstrap();
+
+// Reload tabs that are still running an older deploy
+startVersionCheck();
 
 // Remove Bolt badge when present (injected by Bolt.new hosting). CSS also hides it.
 removeBoltBadge();

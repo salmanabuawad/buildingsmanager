@@ -76,7 +76,7 @@ rm -rf $WEB_ROOT/assets
 mkdir -p $WEB_ROOT/assets
 cp -r $BUILD_DIR/dist/assets/. $WEB_ROOT/assets/
 cp $BUILD_DIR/dist/index.html $WEB_ROOT/index.html
-for f in $BUILD_DIR/dist/*.js $BUILD_DIR/dist/*.svg $BUILD_DIR/dist/*.ico $BUILD_DIR/dist/*.png; do
+for f in $BUILD_DIR/dist/*.js $BUILD_DIR/dist/*.json $BUILD_DIR/dist/*.svg $BUILD_DIR/dist/*.ico $BUILD_DIR/dist/*.png; do
   [ -f \"\$f\" ] && cp \"\$f\" $WEB_ROOT/
 done"
 

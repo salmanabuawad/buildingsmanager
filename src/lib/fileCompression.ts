@@ -175,60 +175,10 @@ export async function compressFile(file: File): Promise<File> {
     }
   }
 
-  // For other file types, try to convert to image if possible, otherwise try text compression
-  if (fileSizeKB <= MAX_FILE_SIZE_KB) {
-    return file;
-  }
-  
-  // Try to read as text and compress (for text-based files)
-  try {
-    const text = await file.text();
-    const compressedText = text; // Could apply text compression here if needed
-    const blob = new Blob([compressedText], { type: file.type });
-    const compressedFile = new File([blob], file.name, { type: file.type });
-    
-    // If still too large, try converting to a more compressible format
-    if (compressedFile.size / 1024 > MAX_FILE_SIZE_KB) {
-      // For text files, we could zip them, but that changes the format
-      // Instead, try to create a thumbnail image representation
-      if (fileType.startsWith('text/') || fileName.match(/\.(txt|json|xml|csv)$/i)) {
-        // Create a simple image representation of the text
-        const canvas = document.createElement('canvas');
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          canvas.width = 800;
-          canvas.height = 600;
-          ctx.fillStyle = 'white';
-          ctx.fillRect(0, 0, canvas.width, canvas.height);
-          ctx.fillStyle = 'black';
-          ctx.font = '14px Arial';
-          const lines = text.substring(0, 2000).split('\n').slice(0, 30); // First 30 lines, max 2000 chars
-          lines.forEach((line, index) => {
-            ctx.fillText(line.substring(0, 80), 10, 20 + (index * 20));
-          });
-          
-          const blob = await new Promise<Blob>((resolve, reject) => {
-            canvas.toBlob((blob) => {
-              if (blob) resolve(blob);
-              else reject(new Error('Canvas conversion failed'));
-            }, 'image/jpeg', 0.7);
-          });
-          
-          const imageFile = new File([blob], file.name.replace(/\.[^.]+$/, '.jpg'), { type: 'image/jpeg' });
-          return await compressFile(imageFile);
-        }
-      }
-    }
-    
-    return compressedFile;
-  } catch (error) {
-    console.error('File compression attempt failed:', error);
-    // If all compression attempts fail, return original but warn
-    if (fileSizeKB > MAX_FILE_SIZE_KB) {
-      throw new Error(`לא ניתן לדחוס את הקובץ. גודל הקובץ: ${(file.size / 1024).toFixed(2)}KB. אנא נסה קובץ קטן יותר או דחוס אותו ידנית`);
-    }
-    return file;
-  }
+  // Any other file type (Excel, Word, zip, text, ...) is uploaded byte-for-byte.
+  // Never round-trip it through file.text(): that decodes binary data as UTF-8
+  // and replaces invalid bytes, which corrupted uploaded .xlsx/.docx files.
+  return file;
 }
 
 /**

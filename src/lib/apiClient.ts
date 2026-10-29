@@ -339,7 +339,9 @@ export async function getFileViewUrl(path: string): Promise<GetFileViewUrlResult
   }
   const data = (await res.json()) as { url?: string };
   const viewUrl = data?.url ?? null;
-  if (viewUrl) return { url: viewUrl };
+  // Backend returns a root-relative "/api/files/download?..."; prefix the API base so a
+  // copy served under a sub-path (e.g. /demo) downloads from its own backend.
+  if (viewUrl) return { url: viewUrl.startsWith('/api/') ? `${getRequestBase().replace(/\/+$/, '')}${viewUrl}` : viewUrl };
   return { status: res.status, error: 'No url in response' };
 }
 

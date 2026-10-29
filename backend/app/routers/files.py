@@ -226,6 +226,9 @@ def download_by_path(
             media_type=_guess_mime_type(file_name),
             filename=file_name,
             content_disposition_type=disposition,
+            # File names are reused after a delete ({asset_id}_{N}), so a cached copy
+            # of this URL can be a different, older file. Never cache.
+            headers={"Cache-Control": "no-store"},
         )
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="File not found")

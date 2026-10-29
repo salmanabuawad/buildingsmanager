@@ -378,6 +378,7 @@ function storageFrom(bucket: string) {
     },
     download: async (path: string) => {
       const res = await fetch(`${base}/download?path=${encodeURIComponent(path)}`, {
+        cache: 'no-store',
         credentials: 'include',
         headers: getFileApiHeaders(),
       });
@@ -413,6 +414,7 @@ export async function downloadBackendFileBlob(
   const url = base ? `${base}/download` : '/api/files/download';
   try {
     const res = await fetch(`${url}?path=${encodeURIComponent(path)}`, {
+      cache: 'no-store',
       credentials: 'include',
       headers: getFileApiHeaders(),
     });
@@ -438,6 +440,7 @@ async function fetchFileViaBackendProxy(
   const url = base ? `${base}/fetch-for-export` : '/api/files/fetch-for-export';
   try {
     const res = await fetch(`${url}?url=${encodeURIComponent(fileUrl)}`, {
+      cache: 'no-store',
       credentials: 'include',
       headers: getFileApiHeaders(),
     });

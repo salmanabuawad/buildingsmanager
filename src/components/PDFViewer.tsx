@@ -81,7 +81,7 @@ export function PDFViewer({ fileUrl, fileName }: PDFViewerProps) {
         return;
       }
       
-      const response = await fetch(urlToDownload);
+      const response = await fetch(urlToDownload, { cache: 'no-store' });
       
       if (!response.ok) {
         throw new Error(`Failed to fetch file: ${response.status} ${response.statusText}`);

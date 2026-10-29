@@ -100,6 +100,7 @@ export function FileViewer({ fileUrl, fileName }: FileViewerProps) {
         if (!cancelled) setActualFileUrl(urlToUse);
         try {
           const res = await fetch(urlToUse, {
+            cache: 'no-store',
             credentials: 'include',
             headers: getFileApiHeaders(),
           });
@@ -234,7 +235,9 @@ export function FileViewer({ fileUrl, fileName }: FileViewerProps) {
         return;
       }
       const isOurDownloadUrl = urlToDownload.includes('/api/files/download') || urlToDownload.includes('/download?');
+      // no-store: file names are reused after a delete, so a cached response can be an older file
       const response = await fetch(urlToDownload, {
+        cache: 'no-store',
         ...(isOurDownloadUrl ? { credentials: 'include' as const, headers: getFileApiHeaders() } : {}),
       });
       if (!response.ok) {

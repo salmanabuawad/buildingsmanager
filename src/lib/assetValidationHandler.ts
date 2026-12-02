@@ -564,7 +564,7 @@ export class AssetValidationHandler {
         asset.sub_asset_type_4,
         asset.sub_asset_type_5,
         asset.sub_asset_type_6
-      ])
+      ], cachedData?.assetTypes)
     );
 
     validationNames.push('אימות נכסי משנה לסוגים מורכבים');
@@ -576,11 +576,11 @@ export class AssetValidationHandler {
         asset.sub_asset_type_4,
         asset.sub_asset_type_5,
         asset.sub_asset_type_6
-      ])
+      ], cachedData?.assetTypes)
     );
 
     // Validate sub-asset sizes match main asset size (required for complex types)
-    const isComplexType = isComplexAssetType(asset.main_asset_type);
+    const isComplexType = isComplexAssetType(asset.main_asset_type, cachedData?.assetTypes);
     if (isComplexType) {
       validationNames.push('אימות חלוקת שטח - גודל נכס ראשי חייב להיות שווה לסכום נכסי משנה');
     } else {
@@ -668,7 +668,7 @@ export class AssetValidationHandler {
     );
 
     // Add minimum sub-assets validation if main type is a complex type
-    const shouldValidateSubAssets = isComplexAssetType(asset.main_asset_type);
+    const shouldValidateSubAssets = isComplexAssetType(asset.main_asset_type, cachedData?.assetTypes);
     if (shouldValidateSubAssets) {
       validationNames.push('מינימום נכסי משנה');
       validations.push(

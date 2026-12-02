@@ -227,12 +227,22 @@ export function getAssetTypesByName(name: string): any[] {
 }
 
 /**
+ * Asset types to validate against: the caller's list when it passed a non-empty one
+ * (e.g. cachedData.assetTypes fetched by the screen), otherwise the startup in-memory cache.
+ * The startup cache can be empty (still loading, or its load failed), so callers that
+ * already hold the asset types should always pass them.
+ */
+function resolveAssetTypes(assetTypes?: any[]): any[] {
+  return assetTypes && assetTypes.length > 0 ? assetTypes : getAssetTypes();
+}
+
+/**
  * Returns true if the asset type is a "complex" type (can have sub-assets but cannot itself be a subtype).
  * Determined by can_be_subtype === false on the asset_types table.
  */
 export function isComplexAssetType(typeName: string | undefined, assetTypes?: any[]): boolean {
   if (!typeName) return false;
-  const types = assetTypes ?? getAssetTypes();
+  const types = resolveAssetTypes(assetTypes);
   const typeStr = String(typeName).trim();
   const found = types.find((at: any) => String(at.name).trim() === typeStr);
   if (!found) {
@@ -247,7 +257,7 @@ export function isComplexAssetType(typeName: string | undefined, assetTypes?: an
  */
 export function getMinSubtypesCount(typeName: string | undefined, assetTypes?: any[]): number {
   if (!typeName) return 0;
-  const types = assetTypes ?? getAssetTypes();
+  const types = resolveAssetTypes(assetTypes);
   const typeStr = String(typeName).trim();
   const found = types.find((at: any) => String(at.name).trim() === typeStr);
   if (!found) {
@@ -261,7 +271,7 @@ export function getMinSubtypesCount(typeName: string | undefined, assetTypes?: a
  * Used as the default complex type when converting a simple asset to have sub-assets.
  */
 export function getDefaultComplexTypeName(assetTypes?: any[]): string | null {
-  const types = assetTypes ?? getAssetTypes();
+  const types = resolveAssetTypes(assetTypes);
   const found = types.find((at: any) => at.can_be_subtype === false);
   return found ? String(found.name).trim() : null;
 }
@@ -1419,7 +1429,8 @@ export async function validateMinimumSubAssets(
  */
 export async function validateOnlyComplexTypesCanHaveSubAssets(
   mainAssetType: string | undefined,
-  subAssetTypes: (string | undefined)[]
+  subAssetTypes: (string | undefined)[],
+  assetTypes?: any[]
 ): Promise<ValidationResult> {
   // Skip validation if asset type is not_accountable
   // Note: non_accountable_for_total_area is a building-total accounting flag
@@ -1433,12 +1444,13 @@ export async function validateOnlyComplexTypesCanHaveSubAssets(
   }
   
   // Only complex types (can_be_subtype=false in asset_types table) can have sub-assets
-  if (!mainAssetType || !isComplexAssetType(mainAssetType)) {
+  const types = resolveAssetTypes(assetTypes);
+  if (!mainAssetType || !isComplexAssetType(mainAssetType, types)) {
     // Build a list of complex type names for the error message
-    const assetTypes = getAssetTypes();
-    const complexTypeNames = assetTypes
+    // (deduplicated: a type has one row per tax region)
+    const complexTypeNames = Array.from(new Set(types
       .filter((at: any) => at.can_be_subtype === false)
-      .map((at: any) => String(at.name).trim());
+      .map((at: any) => String(at.name).trim())));
     const complexList = complexTypeNames.length > 0 ? complexTypeNames.join(', ') : '';
     return {
       valid: false,
@@ -1455,18 +1467,20 @@ export async function validateOnlyComplexTypesCanHaveSubAssets(
  */
 export async function validateComplexTypesMustHaveSubAssets(
   mainAssetType: string | undefined,
-  subAssetTypes: (string | undefined)[]
+  subAssetTypes: (string | undefined)[],
+  assetTypes?: any[]
 ): Promise<ValidationResult> {
   // Note: non_accountable_for_total_area is a building-total accounting flag
   // only and must NOT be used here to skip validation.
 
-  if (!mainAssetType || !isComplexAssetType(mainAssetType)) {
+  const types = resolveAssetTypes(assetTypes);
+  if (!mainAssetType || !isComplexAssetType(mainAssetType, types)) {
     return { valid: true };
   }
 
   const validSubAssets = subAssetTypes.filter(type => type && type.trim() !== '');
 
-  const minRequired = getMinSubtypesCount(mainAssetType);
+  const minRequired = getMinSubtypesCount(mainAssetType, types);
   if (minRequired > 0 && validSubAssets.length < minRequired) {
     return {
       valid: false,
@@ -1490,7 +1504,8 @@ export async function validateSubAssetsFor199Or299(
     return { valid: true };
   }
 
-  if (!isComplexAssetType(mainAssetType)) {
+  const types = resolveAssetTypes(cachedData?.assetTypes);
+  if (!isComplexAssetType(mainAssetType, types)) {
     return { valid: true };
   }
 
@@ -1503,7 +1518,7 @@ export async function validateSubAssetsFor199Or299(
   const validSubAssets = subAssetTypes.filter(type => type && type.trim() !== '');
 
   for (const subAssetType of validSubAssets) {
-    if (isComplexAssetType(subAssetType)) {
+    if (isComplexAssetType(subAssetType, types)) {
       return {
         valid: false,
         error: `סוג משנה לא יכול להיות סוג מורכב. נכסי משנה חייבים להיות סוגי נכס פשוטים`
@@ -1511,7 +1526,7 @@ export async function validateSubAssetsFor199Or299(
     }
   }
 
-  const minRequired = getMinSubtypesCount(mainAssetType);
+  const minRequired = getMinSubtypesCount(mainAssetType, types);
   if (minRequired > 0 && validSubAssets.length < minRequired) {
     return {
       valid: false,
@@ -2081,7 +2096,7 @@ export const assetValidators = {
     }
 
     // Complex types (can_be_subtype=false) cannot be used as sub-assets
-    if (isComplexAssetType(subAssetType)) {
+    if (isComplexAssetType(subAssetType, cachedData?.assetTypes)) {
       return {
         valid: false,
         error: 'סוג משנה לא יכול להיות סוג מורכב. נכסי משנה חייבים להיות סוגי נכס פשוטים'
@@ -2149,16 +2164,18 @@ export const assetValidators = {
 
   validateOnlyComplexTypesCanHaveSubAssets: async (
     mainAssetType: string | undefined,
-    subAssetTypes: (string | undefined)[]
+    subAssetTypes: (string | undefined)[],
+    assetTypes?: any[]
   ): Promise<ValidationResult> => {
-    return await validateOnlyComplexTypesCanHaveSubAssets(mainAssetType, subAssetTypes);
+    return await validateOnlyComplexTypesCanHaveSubAssets(mainAssetType, subAssetTypes, assetTypes);
   },
 
   validateComplexTypesMustHaveSubAssets: async (
     mainAssetType: string | undefined,
-    subAssetTypes: (string | undefined)[]
+    subAssetTypes: (string | undefined)[],
+    assetTypes?: any[]
   ): Promise<ValidationResult> => {
-    return await validateComplexTypesMustHaveSubAssets(mainAssetType, subAssetTypes);
+    return await validateComplexTypesMustHaveSubAssets(mainAssetType, subAssetTypes, assetTypes);
   },
 
   /** When asset type or any subtype has use_for_parking_shared_area, number_of_parking_units must be a positive integer. */

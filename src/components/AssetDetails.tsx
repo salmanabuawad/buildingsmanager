@@ -918,7 +918,7 @@ export const AssetDetails = forwardRef<AssetDetailsRef, AssetDetailsProps>(({ as
           // Skip validation - proceed directly to save
         } else {
           // Validate the asset before saving
-          const shouldValidateSubAssets = isComplexAssetType(currentAssetData.main_asset_type);
+          const shouldValidateSubAssets = isComplexAssetType(currentAssetData.main_asset_type, assetTypes);
           const validations = [
           inputValidators.validateDateFormat(currentAssetData.measurement_date),
           assetValidators.validateBuildingNumber(currentAssetData.building_number),
@@ -935,7 +935,7 @@ export const AssetDetails = forwardRef<AssetDetailsRef, AssetDetailsProps>(({ as
             currentAssetData.sub_asset_type_4,
             currentAssetData.sub_asset_type_5,
             currentAssetData.sub_asset_type_6
-          ]),
+          ], assetTypes),
           assetValidators.validateComplexTypesMustHaveSubAssets(currentAssetData.main_asset_type, [
             currentAssetData.sub_asset_type_1,
             currentAssetData.sub_asset_type_2,
@@ -943,7 +943,7 @@ export const AssetDetails = forwardRef<AssetDetailsRef, AssetDetailsProps>(({ as
             currentAssetData.sub_asset_type_4,
             currentAssetData.sub_asset_type_5,
             currentAssetData.sub_asset_type_6
-          ]),
+          ], assetTypes),
           assetValidators.validateParkingUnitsForParkingType(currentAssetData, assetTypes || [])
         ];
 

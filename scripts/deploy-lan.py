@@ -24,8 +24,8 @@ def ssh_connect():
 
 def run(client, cmd, check=True):
     stdin, stdout, stderr = client.exec_command(cmd, timeout=120)
-    out = stdout.read().decode()
-    err = stderr.read().decode()
+    out = stdout.read().decode("utf-8", errors="replace")
+    err = stderr.read().decode("utf-8", errors="replace")
     rc  = stdout.channel.recv_exit_status()
     if out.strip(): print(out.strip())
     if err.strip(): print(err.strip(), file=sys.stderr)
@@ -36,13 +36,19 @@ def run(client, cmd, check=True):
 def sudo_run(client, cmd):
     return run(client, f"echo {REMOTE_PASS} | sudo -S {cmd}")
 
+# Printing build/remote output must not crash on characters the console code page lacks
+sys.stdout.reconfigure(errors="replace")
+sys.stderr.reconfigure(errors="replace")
+
 print("==============================")
 print(f"  LAN deploy -> {REMOTE_HOST}")
 print("==============================")
 
 # 1) Build frontend locally
 print("[1/4] Building frontend...")
-result = subprocess.run(["npm.cmd", "run", "build"], cwd=ROOT, capture_output=True, text=True, shell=False)
+# npm/vite print UTF-8 (e.g. "✓"); decode as UTF-8, not the Windows code page (cp1255)
+result = subprocess.run(["npm.cmd", "run", "build"], cwd=ROOT, capture_output=True,
+                        encoding="utf-8", errors="replace", shell=False)
 last = "\n".join(result.stdout.strip().splitlines()[-3:])
 print(last)
 if result.returncode != 0:

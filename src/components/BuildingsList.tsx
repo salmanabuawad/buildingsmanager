@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Building, AddressList, api } from '../lib/api';
 import { getAssetFileBlobForZip } from '../lib/apiClient';
-import { buildingValidators, getAssetTypes, setLatestExportDate } from '../lib/validation';
+import { buildingValidators, getAssetTypes, ensureAssetTypesLoaded, setLatestExportDate } from '../lib/validation';
 import { AgGridReact } from 'ag-grid-react';
 import { ColDef, ICellEditorParams } from 'ag-grid-community';
 import { Search, AlertCircle, Plus, Loader2, Save, X, Trash2, Check, CheckCircle2, Download, Building2 } from 'lucide-react';
@@ -2286,8 +2286,8 @@ export const BuildingsList = forwardRef<BuildingsListRef, BuildingsListProps>(({
         'יום ערך'
       ];
 
-      // Get asset types to determine business/residence type
-      const assetTypes = getAssetTypes();
+      // Get asset types to determine business/residence type (loaded, never an empty store)
+      const assetTypes = await ensureAssetTypesLoaded();
       
       // Helper function to calculate export asset size (asset_size + business_distribution_area for business assets)
       const getExportAssetSize = (asset: any): number | string => {

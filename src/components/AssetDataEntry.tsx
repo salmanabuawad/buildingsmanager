@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useCallback, useRef, forwardRef, useImper
 import { ValidationTooltipIcon } from './ValidationTooltipIcon';
 import { useTranslation } from 'react-i18next';
 import { api, Asset, Building, AssetType } from '../lib/api';
-import { assetValidators, validateAll, inputValidators, isComplexAssetType } from '../lib/validation';
+import { assetValidators, validateAll, inputValidators, isComplexAssetType, ensureAssetTypesLoaded } from '../lib/validation';
 import { Save, Plus, Trash2, Check, FileText, AlertCircle, Loader2, X, Download, MessageSquare } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { AgGridReact } from 'ag-grid-react';
@@ -206,6 +206,7 @@ export const AssetDataEntry = forwardRef<AssetDataEntryRef, {}>((props, ref) => 
     // When "מתי להריץ אימות" is "אונליין", run validation on cell change
     if (shouldValidateOnBlur) {
     // Only validate sub-assets if main type is a complex type
+    await ensureAssetTypesLoaded(assetTypes);
     const shouldValidateSubAssets = isComplexAssetType(updatedRow.main_asset_type);
     const validations = [
       assetValidators.validateBuildingNumber(updatedRow.building_number),

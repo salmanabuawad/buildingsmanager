@@ -49,7 +49,9 @@ export function setValidationRules(rules: ValidationRule[]): void {
  */
 export function setValidationData(data: { buildings: any[]; assetTypes: any[]; assets?: any[] }): void {
   inMemoryBuildings = data.buildings;
-  inMemoryAssetTypes = data.assetTypes;
+  // Never replace loaded asset types with an empty list (a failed startup load passes []):
+  // an empty store makes every complex-type check fail. ensureAssetTypesLoaded() fills it on demand.
+  primeAssetTypes(data.assetTypes);
   if (data.assets) {
     inMemoryAllAssets = data.assets;
   }
@@ -59,6 +61,57 @@ export function setValidationData(data: { buildings: any[]; assetTypes: any[]; a
   const withNonAccountableForTotalArea = data.assetTypes.filter((at: any) => at.non_accountable_for_total_area === true);
   const withNonAccountableForDistribution = data.assetTypes.filter((at: any) => at.non_accountable_for_distribution === true);
   
+}
+
+/**
+ * The asset-types store: the one source every validation reads asset types from.
+ *
+ * Loaded at startup by ValidationContext, refreshed after asset-type CRUD, and filled on demand
+ * by ensureAssetTypesLoaded() whenever it is still empty (startup load not finished, or failed).
+ * Every validation entry point awaits ensureAssetTypesLoaded() before running, so the synchronous
+ * readers (getAssetTypes, isComplexAssetType, ...) never see an empty store mid-validation.
+ */
+let assetTypesInFlight: Promise<any[]> | null = null;
+
+/** Put a non-empty asset-type list into the store. Empty lists are ignored. */
+export function primeAssetTypes(types: any[] | null | undefined): void {
+  if (types && types.length > 0) {
+    inMemoryAssetTypes = types;
+  }
+}
+
+/**
+ * Resolve once the asset-types store holds data, and return it.
+ * - Store already loaded: returns it immediately.
+ * - Store empty and the caller holds a non-empty list (e.g. the screen's own fetch): seeds the store with it.
+ * - Otherwise fetches from the database; concurrent callers share one request.
+ * Throws when no asset types can be loaded, so validation stops with a clear error instead of
+ * reporting every complex asset as invalid.
+ */
+export async function ensureAssetTypesLoaded(seed?: any[] | null): Promise<any[]> {
+  if (inMemoryAssetTypes.length > 0) return inMemoryAssetTypes;
+  primeAssetTypes(seed);
+  if (inMemoryAssetTypes.length > 0) return inMemoryAssetTypes;
+
+  if (!assetTypesInFlight) {
+    assetTypesInFlight = (async () => {
+      const { api } = await import('./api');
+      primeAssetTypes(await api.assetTypes.getAll());
+      return inMemoryAssetTypes;
+    })().finally(() => {
+      assetTypesInFlight = null;
+    });
+  }
+  let types: any[] = [];
+  try {
+    types = await assetTypesInFlight;
+  } catch (err) {
+    console.error('[validation] Failed to load asset types:', err);
+  }
+  if (types.length === 0) {
+    throw new Error('לא ניתן לטעון את טבלת סוגי הנכסים - האימות לא בוצע. נסה שוב.');
+  }
+  return types;
 }
 
 /**
@@ -87,7 +140,7 @@ export async function refreshAssetTypesCache(): Promise<void> {
       return item;
     });
 
-    inMemoryAssetTypes = mappedData;
+    primeAssetTypes(mappedData);
     const withBusinessResidence = mappedData.filter((at: any) => at.business_residence != null);
     const withNonAccountableForTotalArea = mappedData.filter((at: any) => at.non_accountable_for_total_area === true);
     const withNonAccountableForDistribution = mappedData.filter((at: any) => at.non_accountable_for_distribution === true);
@@ -192,15 +245,10 @@ export function getBuildings(): any[] {
 }
 
 /**
- * Get asset types from memory (synchronous)
- * If data is not yet loaded, returns empty array (validation should use cachedData parameter instead)
+ * Get asset types from the store (synchronous).
+ * Empty only before the first load; validation entry points await ensureAssetTypesLoaded() first.
  */
 export function getAssetTypes(): any[] {
-  if (!dataLoaded) {
-    // Don't log warning - this is expected during initial load
-    // Validation functions should use cachedData parameter to provide asset types
-    return [];
-  }
   return inMemoryAssetTypes;
 }
 
@@ -227,13 +275,11 @@ export function getAssetTypesByName(name: string): any[] {
 }
 
 /**
- * Asset types to validate against: the caller's list when it passed a non-empty one
- * (e.g. cachedData.assetTypes fetched by the screen), otherwise the startup in-memory cache.
- * The startup cache can be empty (still loading, or its load failed), so callers that
- * already hold the asset types should always pass them.
+ * Asset types to validate against: the store (see ensureAssetTypesLoaded). A caller's list is
+ * used only if the store is still empty, e.g. a UI check that runs before the first load.
  */
 function resolveAssetTypes(assetTypes?: any[]): any[] {
-  return assetTypes && assetTypes.length > 0 ? assetTypes : getAssetTypes();
+  return inMemoryAssetTypes.length > 0 ? inMemoryAssetTypes : (assetTypes ?? []);
 }
 
 /**

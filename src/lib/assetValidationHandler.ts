@@ -1,5 +1,5 @@
 import { Asset } from './api';
-import { assetValidators, inputValidators, ValidationResult, isComplexAssetType, getMinSubtypesCount } from './validation';
+import { assetValidators, inputValidators, ValidationResult, isComplexAssetType, getMinSubtypesCount, ensureAssetTypesLoaded } from './validation';
 
 export interface AssetValidationProgress {
   current: number;
@@ -111,6 +111,7 @@ export class AssetValidationHandler {
 
     // Pre-fetch all building data and asset types if not cached
     let cachedData = options?.cachedData || {};
+    cachedData.assetTypes = await ensureAssetTypesLoaded(cachedData.assetTypes);
     if (!cachedData.building) {
       try {
         const { api } = await import('./api');
@@ -161,15 +162,7 @@ export class AssetValidationHandler {
 
     // Building-level parking validations: only assets whose main type or any subtype has use_for_parking_shared_area
     const building = cachedData?.building;
-    let assetTypes = cachedData?.assetTypes;
-    if (!assetTypes?.length && building) {
-      try {
-        const { api } = await import('./api');
-        assetTypes = await api.assetTypes.getAll();
-      } catch {
-        assetTypes = [];
-      }
-    }
+    const assetTypes = cachedData.assetTypes;
     const typeNameToParking = new Map<string, boolean>();
     for (const at of assetTypes || []) {
       const name = String(at?.name ?? '').trim();
@@ -510,6 +503,10 @@ export class AssetValidationHandler {
     cachedData?: { assetTypes?: any[]; building?: any; asset?: any },
     validationRules?: any[]
   ): Promise<AssetValidationResult> {
+    // Every asset validation runs against the loaded asset-types store
+    const assetTypes = await ensureAssetTypesLoaded(cachedData?.assetTypes);
+    cachedData = { ...(cachedData || {}), assetTypes };
+
     // Log validation parameters for debugging (disabled to reduce console noise)
     // Uncomment below and adjust frequency if needed for debugging
     // if (process.env.NODE_ENV === 'development' && Math.random() < 0.001) { // Log only 0.1% of validations

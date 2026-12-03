@@ -10,7 +10,7 @@ import { AssetFilesModal, AssetFilesModalRef } from './AssetFilesModal';
 import { compressFile } from '../lib/fileCompression';
 import { AgGridReact } from 'ag-grid-react';
 import { ColDef, CellClassParams } from 'ag-grid-community';
-import { assetValidators, validateAll, inputValidators, isComplexAssetType, getAssetTypes } from '../lib/validation';
+import { assetValidators, validateAll, inputValidators, isComplexAssetType, getAssetTypes, ensureAssetTypesLoaded } from '../lib/validation';
 import { AssetValidationHandler } from '../lib/assetValidationHandler';
 import { ValidationResultModal, SingleAssetValidationResult, ValidationProgress } from './ValidationResultModal';
 import { RowEditModal } from './RowEditModal';
@@ -918,6 +918,7 @@ export const AssetDetails = forwardRef<AssetDetailsRef, AssetDetailsProps>(({ as
           // Skip validation - proceed directly to save
         } else {
           // Validate the asset before saving
+          await ensureAssetTypesLoaded(assetTypes);
           const shouldValidateSubAssets = isComplexAssetType(currentAssetData.main_asset_type, assetTypes);
           const validations = [
           inputValidators.validateDateFormat(currentAssetData.measurement_date),

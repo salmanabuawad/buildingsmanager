@@ -43,11 +43,8 @@ export function ValidationProvider({ children }: { children: ReactNode }) {
       console.error('[ValidationContext] Failed to load validation data:', err);
       setError(err instanceof Error ? err.message : 'Failed to load validation data');
       setValidationRulesState([]);
-      // Clear in-memory stores on error
-      const { setValidationRules, setValidationData, setAllAssets } = await import('../lib/validation');
-      setValidationRules([]);
-      setValidationData({ buildings: [], assetTypes: [], assets: [] });
-      setAllAssets([]);
+      // Leave the in-memory stores as they are: wiping them makes validation report false errors.
+      // The asset-types store is filled on demand by ensureAssetTypesLoaded() before each validation.
     } finally {
       setLoading(false);
     }

@@ -3082,6 +3082,10 @@ export const api = {
         }
         return item;
       });
+
+      // Fill the validation asset-types store, so validation never runs against an empty one
+      const { primeAssetTypes } = await import('./validation');
+      primeAssetTypes(mappedData);
       
       // Debug: Log statistics about asset types
       if (mappedData.length > 0) {
